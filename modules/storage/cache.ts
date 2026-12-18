@@ -3,24 +3,26 @@ async function analyze(r:Route,review=false,tabId?:number){
  const {config:c}:{config:Config}=await chrome.storage.local.get('config')
  if(!c?.enabled)return {message:'请先在插件中配置并启用'}
  const {cid,title,duration}=await metadata(r)
- const id=['v5',c.audio!==false,r.bv,cid,c.provider,c.model].join(':')
+ const target=c.provider==='Custom'?customTarget(c.endpoint||'',c.protocol,c.full):null
+ const canAnalyze=!!c.key||!!target?.local
+ const id=['v5',c.audio!==false,r.bv,cid,c.provider,c.model].join(':')+(target?JSON.stringify([target.url,c.protocol]):'')
  const saved=(await chrome.storage.local.get(id))[id]
  if(saved&&!review&&(saved.segments.length||Date.now()-saved.at<86400000))return {...saved,message:'本地缓存'}
  const remoteId=['shared1',CACHE_ORIGIN,r.bv,cid,duration].join(':')
- const job=[id,CACHE_ORIGIN,!!c.key,c.upload,review].join('|')
+ const job=[id,CACHE_ORIGIN,canAnalyze,c.upload,review].join('|')
  if(pending.has(job))return pending.get(job)
  const task=(async()=>{
-  if(!review||!c.key){
+  if(!review||!canAnalyze){
    const hit=(await chrome.storage.local.get(remoteId))[remoteId]
-   if(!review&&hit&&Date.now()-hit.at<(hit.verified?3600000:300000)&&(!c.key||hit.verified))return hit
+   if(!review&&hit&&Date.now()-hit.at<(hit.verified?3600000:300000)&&(!canAnalyze||hit.verified))return hit
    let remote
    try{remote=await cloudCall(r.bv,cid,duration)}
-   catch{if(!c.key)throw Error('共享服务不可用，未调用模型')}
-   if(remote&&(remote.verified||!c.key)){
+   catch{if(!canAnalyze)throw Error('共享服务不可用，未调用模型')}
+   if(remote&&(remote.verified||!canAnalyze)){
     await chrome.storage.local.set({[remoteId]:remote})
     return remote
    }
-   if(!c.key)return {message:'暂无可用共享结果'}
+   if(!canAnalyze)return {message:'暂无可用共享结果'}
   }
   let track
   try{track=await subtitles(r.bv,cid,duration,tabId)}
