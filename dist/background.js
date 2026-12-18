@@ -180,19 +180,83 @@ async function detectAudio(c, r, cid, title, duration, tabId) {
     }
     return mergeAudio(parts, duration);
 }
+const CACHE_ORIGIN = 'https://biliskip-cache.tentac1on.workers.dev';
+// This transport never receives the config object, model headers, subtitles or audio.
+function sharedSegments(value, duration, verified) {
+    if (!Array.isArray(value) || value.length > 24)
+        return null;
+    let end = 0, total = 0;
+    const out = [];
+    for (const s of value) {
+        if (!s || !Number.isFinite(s.start) || !Number.isFinite(s.end) || s.start < end ||
+            s.end > duration || s.end - s.start < 1 || s.end - s.start > 240 || !['paid', 'recommend'].includes(s.kind))
+            return null;
+        total += s.end - s.start;
+        end = s.end;
+        out.push({ start: s.start, end: s.end, kind: verified ? s.kind : 'recommend' });
+    }
+    return total <= duration * .45 ? out : null;
+}
+async function cloudCall(bv, cid, duration, segments) {
+    if (!/^BV[a-zA-Z0-9]{10}$/.test(bv) || !Number.isSafeInteger(cid) || !Number.isSafeInteger(duration))
+        throw Error('缓存参数异常');
+    const opts = { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(3500) };
+    if (segments) {
+        const payload = sharedSegments(segments, duration, true);
+        if (!payload)
+            throw Error('结果不适合共享');
+        opts.method = 'POST';
+        opts.headers = { 'Content-Type': 'application/json' };
+        opts.body = JSON.stringify(payload);
+    }
+    const res = await fetch(CACHE_ORIGIN + '/v1/' + bv + '/' + cid + '/' + duration, opts);
+    if (!res.ok)
+        throw Error('共享服务 HTTP ' + res.status);
+    if (segments)
+        return null;
+    const data = await res.json();
+    if (!['verified', 'pending'].includes(data.state))
+        return null;
+    const verified = data.state === 'verified';
+    const list = sharedSegments(data.segments, duration, verified);
+    if (!list)
+        throw Error('已拒绝异常缓存');
+    return { segments: list, cid, duration, source: 'cloud', verified, at: Date.now() };
+}
 const pending = new Map();
 async function analyze(r, review = false, tabId) {
     const { config: c } = await chrome.storage.local.get('config');
-    if (!c?.enabled || !c.key)
+    if (!c?.enabled)
         return { message: '请先在插件中配置并启用' };
     const { cid, title, duration } = await metadata(r);
     const id = ['v5', c.audio !== false, r.bv, cid, c.provider, c.model].join(':');
     const saved = (await chrome.storage.local.get(id))[id];
     if (saved && !review && (saved.segments.length || Date.now() - saved.at < 86400000))
         return { ...saved, message: '本地缓存' };
-    if (pending.has(id))
-        return pending.get(id);
+    const remoteId = ['shared1', CACHE_ORIGIN, r.bv, cid, duration].join(':');
+    const job = [id, CACHE_ORIGIN, !!c.key, c.upload, review].join('|');
+    if (pending.has(job))
+        return pending.get(job);
     const task = (async () => {
+        if (!review || !c.key) {
+            const hit = (await chrome.storage.local.get(remoteId))[remoteId];
+            if (!review && hit && Date.now() - hit.at < (hit.verified ? 3600000 : 300000) && (!c.key || hit.verified))
+                return hit;
+            let remote;
+            try {
+                remote = await cloudCall(r.bv, cid, duration);
+            }
+            catch {
+                if (!c.key)
+                    throw Error('共享服务不可用，未调用模型');
+            }
+            if (remote && (remote.verified || !c.key)) {
+                await chrome.storage.local.set({ [remoteId]: remote });
+                return remote;
+            }
+            if (!c.key)
+                return { message: '暂无可用共享结果' };
+        }
         let track;
         try {
             track = await subtitles(r.bv, cid, duration, tabId);
@@ -207,14 +271,25 @@ async function analyze(r, review = false, tabId) {
             await detectAudio(c, r, cid, title, duration, tabId);
         const result = { segments, cid, duration, source: track ? 'subtitle' : 'audio', at: Date.now() };
         await chrome.storage.local.set({ [id]: result });
+        if (c.upload === true) {
+            const latest = (await chrome.storage.local.get('config')).config;
+            if (latest?.enabled && latest.upload === true) {
+                try {
+                    await cloudCall(r.bv, cid, duration, segments);
+                }
+                catch {
+                    return { ...result, warning: '识别成功，未能共享' };
+                }
+            }
+        }
         return { ...result, message: '分析完成' };
     })();
-    pending.set(id, task);
+    pending.set(job, task);
     try {
         return await task;
     }
     finally {
-        pending.delete(id);
+        pending.delete(job);
     }
 }
 chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });

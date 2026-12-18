@@ -287,9 +287,9 @@ function update(force = false, review = false) {
         statusText = res.message;
         if (!res.segments)
             return;
-        statusText = res.segments.length ? '识别成功' : '识别完成，未发现广告';
+        statusText = res.warning || (res.source === 'cloud' && !res.verified ? '社区候选，仅可手动跳过' : res.segments.length ? '识别成功' : '识别完成，未发现广告');
         const ready = () => valid() && Math.abs(v.duration - res.duration) < 3;
-        const segments = bridgeGaps(res.segments);
+        const segments = res.source === "cloud" ? res.segments : bridgeGaps(res.segments);
         const stop = attach(v, segments, notice, ready, offer);
         const clear = drawMarkers(v, segments, res.duration, ready);
         detach = () => { stop(); clear(); };

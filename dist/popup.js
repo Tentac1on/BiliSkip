@@ -16,6 +16,8 @@ async function init() {
     function showKey() { input('extra').hidden = !audio.checked || provider.value === 'Gemini'; }
     audio.onchange = showKey;
     const { config: c } = await chrome.storage.local.get('config');
+    const share = input('share');
+    share.checked = c?.upload === true;
     enabled.checked = !!c?.enabled;
     provider.value = c?.provider || 'Gemini';
     model.value = c?.model || models.Gemini;
@@ -33,11 +35,11 @@ async function init() {
         label.textContent = await chrome.tabs.sendMessage(tab.id, { type: 'review' }).catch(() => '请先刷新视频页');
     };
     input('save').onclick = async () => {
-        if (enabled.checked && (!key.value.trim() || !model.value.trim())) {
-            label.textContent = '请填写模型和密钥';
+        if (enabled.checked && key.value.trim() && !model.value.trim()) {
+            label.textContent = '请填写模型 ID';
             return;
         }
-        await chrome.storage.local.set({ config: { enabled: enabled.checked, provider: provider.value, key: key.value.trim(), audio: audio.checked, audioKey: audioKey.value.trim(), model: model.value.trim() } });
+        await chrome.storage.local.set({ config: { upload: share.checked, enabled: enabled.checked, provider: provider.value, key: key.value.trim(), audio: audio.checked, audioKey: audioKey.value.trim(), model: model.value.trim() } });
         const tabs = await chrome.tabs.query({ url: 'https://www.bilibili.com/*' });
         await Promise.all(tabs.map((t) => chrome.tabs.sendMessage(t.id, { type: 'reload' }).catch(() => { })));
         await refresh();
