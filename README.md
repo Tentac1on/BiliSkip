@@ -1,70 +1,80 @@
-<p align="center"><img src="icons/128.png" width="88" alt="BiliSkip"></p>
-<h1 align="center">BiliSkip</h1>
-<p align="center">恰饭？跳！<br>基于LLM识别的自动跳过恰饭环节插件。无需依赖用户上传。<br>Skip likely sponsorships on Bilibili. Keep recommendations optional.</p>
-<p align="center"><a href="#中文">中文</a> · <a href="#english">English</a> · <a href="LICENSE">MIT</a></p>
+<div align="center">
+  <img src="icons/128.png" width="76" alt="BiliSkip">
+  <h1>BiliSkip</h1>
+  <p><strong>“在开始之前，先感谢本期视频的……”</strong><br>好了，现在可以开始了。</p>
+  <a href="https://github.com/Tentac1on/BiliSkip/releases/latest"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/Tentac1on/BiliSkip?style=flat-square&amp;color=009ed8&amp;label=Download"></a>
+  <a href="manifest.json"><img alt="Chrome Manifest V3" src="https://img.shields.io/badge/Chrome-MV3-137b66?style=flat-square"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-536679?style=flat-square"></a>
+  <p><a href="#安装">安装</a>　·　<a href="#自定义-api">自定义 API</a>　·　<a href="#常见问题">常见问题</a>　·　<a href="https://github.com/Tentac1on/BiliSkip/issues">反馈</a>　·　<a href="README.en.md">English</a></p>
+</div>
 
-## 中文
+BiliSkip 是个给 B 站网页端用的 Chrome 扩展。它会把视频里的推广标在原来的进度条上。遇到商单自动跳过，UP 主顺口安利的东西，留给你自己选。
 
-BiliSkip 是一款独立开发的 Chrome 扩展。它通过你选择的模型分析 B 站视频字幕，在播放器原有进度条上标出推广片段。支持普通 BV 视频和多 P 切换。
+![进度条示意，绿色商单自动跳过，黄色推荐按 Enter 跳过](docs/timeline.svg)
 
-| 标记 | 播放时会发生什么 |
-| --- | --- |
-| 🟩 疑似付费推广 | 自动跳到片段末尾。误跳可在 8 秒内点击右下角的「撤销」。 |
-| 🟨 自愿推荐或性质不明 | 默认继续播放。按 Enter 或点击「跳过」可略过，点击「继续看」可收起提示。 |
+**🟢 绿段**　跳早了？点播放器右下角的「撤销」，8 秒内都能回去。<br>
+**🟡 黄段**　想听就接着看，想跳就按 <kbd>Enter</kbd>。正在打弹幕时，回车照常发弹幕。
 
-模型根据上下文推断推广性质，可能误判。相隔不超过 5 秒的同类片段会合并。输入弹幕时，回车键仍用于发送弹幕。
+## 安装
 
-### 安装与使用
+1. 从 [Releases](https://github.com/Tentac1on/BiliSkip/releases/latest) 下载 **BiliSkip-Chrome-版本号.zip**，解压到一个不会随手删掉的文件夹。
+2. 在 Chrome 地址栏输入 `chrome://extensions/`，打开右上角的「开发者模式」。
+3. 点「加载已解压的扩展程序」，选中能直接看到 `manifest.json` 的文件夹。下载的是源码包？选里面的 **dist**。
+4. 打开 BiliSkip，勾选「自动跳过」，点「保存并应用到视频页」。已经打开的视频可以刷新一下。
 
-1. 点击本页 **Code → Download ZIP**，解压后保留整个项目文件夹。
-2. 打开 `chrome://extensions/`，开启「开发者模式」，点击「加载已解压的扩展程序」，选择 **dist** 文件夹。
-3. 点击 BiliSkip 图标，仅查询社区缓存可留空 API Key。要自行分析，请选择 Gemini、Qwen或 DeepSeek 并填入自己的 API Key。检查音频选项，勾选「自动跳过」并保存。
-4. 刷新 B 站视频页。识别结束后查看进度条。想重新判断时点击「重新分析当前视频」，有密钥时会重新请求模型，否则只刷新社区结果。
+**想先试试？** 保持默认服务商，留空 API Key 就行。插件会先找本地结果，再查社区缓存。没人分析过的视频暂时没有标记。想自己跑一遍，可以填 Gemini、Qwen、DeepSeek 的密钥，或接入自己的服务。
 
-### 数据与费用
+## 自定义 API
 
-- 启用后，已打开的 B 站视频页也会开始分析。标题、分 P 名称和字幕直接发给所选模型服务商。API 调用可能收费。
-- **音频后备默认开启。** 字幕不足时，扩展会把视频标题和分段音轨发给 Gemini。其他服务商的用户需另填 Gemini 密钥。只想分析字幕，请在保存前取消音频选项。
-- 密钥以明文保存在本机扩展存储中。分析结果按视频、分 P 和模型等信息缓存。模型请求不经过共享缓存服务器。请勿在 Issue、截图或代码中分享密钥。
-- 暂不支持直播、番剧和纯画面推广。音频后备限一小时以内且音轨可读取的视频。若分析失败，请检查登录状态、模型 ID 和配额。
+从 v0.5.1 起，展开「模型与 API 设置」，在「服务商」里选 **自定义 API**。看一下服务商文档的请求示例，按下面这张表选格式。
 
-### 开发与反馈
+| 文档里的请求路径 | 接口格式 | 密钥怎么填 |
+| --- | --- | --- |
+| `/v1/chat/completions` | OpenAI Chat Completions | 只填密钥，插件会加上 `Bearer` |
+| `/v1/messages` | Anthropic Messages | 只填密钥，插件放进 `x-api-key` |
 
-使用 Node.js 20 或更新版本，运行 `npm install` 和 `npm test`。测试会先编译，再用模拟播放器和接口验证逻辑，无需真实密钥。单独构建可运行 `npm run build`。提交代码时请同步更新 dist。反馈误判时请附公开 BV 号、分 P、时间段、模型名称和预期分类。
+比如服务商给的地址是 `https://api.example.com/v1`，选第一种格式后，预览里就会显示 `https://api.example.com/v1/chat/completions`。如果服务商给了特殊路径，勾选「使用完整地址」就能原样使用。地址里别放密钥或查询参数。
 
-## English
+填好**模型 ID** 和 **API Key**，核对预览地址后保存。Chrome 会询问是否允许访问该站点。换地址或协议时要重新填密钥。
 
-BiliSkip is an independent Chrome extension for standard Bilibili BV videos and multi-part uploads. It analyzes captions with your chosen model and marks the original player timeline.
+> **本机跑模型**　假设你的服务监听 `http://127.0.0.1:11434/v1`，填这个地址和本机已安装的模型名即可。仅 `localhost` 和 `127.0.0.1` 允许 HTTP 和空密钥。想让音频留在本机，记得关闭 Gemini 音频分析。
 
-| Marker | Playback |
-| --- | --- |
-| 🟩 Likely sponsorship | Skips automatically. Click 撤销 (Undo) within eight seconds to go back. |
-| 🟨 Personal or uncertain recommendation | Playback continues. Press Enter or click 跳过 (Skip) to jump ahead. Click 继续看 (Keep watching) to dismiss. |
+## 常见问题
 
-The model infers intent from context and can make mistakes. Segments of the same type merge across gaps of up to five seconds. Enter still works in text fields.
+<details>
+<summary><strong>为什么看起来像商单，进度条却是黄色？</strong></summary>
 
-### Installation
+模型会结合前后文判断。比如一期修车视频里，UP 主顺口说哪把扳手好用，通常会保留；如果中途停下来介绍品牌、优惠和购买方式，再接着修车，就更像商单。模型也会猜错。社区里还没达成共识的片段只会提示手动跳过。
 
-1. Choose **Code → Download ZIP** on GitHub and extract the archive. Keep the extracted folder in place.
-2. Open `chrome://extensions/`, enable **Developer mode**, select **Load unpacked**, and choose the **dist** folder.
-3. Open BiliSkip. Leave the API key blank for cache-only access. To run your own analysis, choose Gemini, Qwen (Beijing) or DeepSeek and enter your key. Review the audio setting, enable 自动跳过 (Auto-skip) and save.
-4. Refresh a video page. Watch for timeline markers once analysis finishes. 重新分析当前视频 (Analyze again) reruns the model with a key or refreshes the community result without one.
+</details>
 
-### Privacy, costs and limits
+<details>
+<summary><strong>没有字幕怎么办？会扣费吗？</strong></summary>
 
-- Enabling analysis also applies to open video tabs. Video titles, part names and captions go directly to the selected provider. API charges may apply.
-- **Audio fallback is on by default.** When captions are insufficient, Gemini receives the title and audio in chunks. If you use another provider, supply a separate Gemini key or disable fallback before saving.
-- Keys are stored unencrypted in local extension storage. Results are cached by video, part, model and settings. Model requests bypass the cache server. Never share keys in issues, screenshots or code.
-- Live streams, serialized shows and visual-only promotions are unsupported. Audio fallback requires an accessible audio track and a video of at most one hour. If analysis fails, check your Bilibili session, model ID and API quota.
+字幕不够时，默认会尝试用 Gemini 分析音频。选了其他服务商，需要单独填 Gemini 音频密钥。音频要能读取，视频最长一小时。模型调用可能收费，保存设置会应用到已打开的 B 站视频页。
 
-### Development and feedback
+右上角的「重新分析」会跳过缓存，再跑一次模型。仅用社区缓存时，这个按钮只刷新社区结果。
 
-Use Node.js 20 or newer. Run `npm install`, then `npm test` to build and run mocked tests without API keys. Use `npm run build` to rebuild only. Include updated dist files with code changes. For classification issues, include a public BV ID, part number, timestamps, model and expected behavior.
+</details>
 
-[MIT License](LICENSE) · BiliSkip is not affiliated with Bilibili.
+<details>
+<summary><strong>不勾选上传，还会发出哪些请求？</strong></summary>
 
-## 社区缓存 / Shared cache · 0.4.0
+本地没命中时，社区服务会收到 BV 号、分 P 的 CID 和视频时长，也能看到请求 IP。**默认不上传识别结果**。主动勾选后，新分析会额外分享区间和类别。[缓存后端说明](server/README.md)
 
-启用后优先使用本地结果，未命中时自动向[社区缓存](server/README.md)查询 BV 号、CID 和时长，服务端可见 IP。无需密钥即可查询。**默认不上传**。勾选上传并保存后，仅分享新分析的时间区间和类别，密钥、字幕和音频不会发往缓存服务。未经核验的候选仅供手动跳过，社区共识也可能误判。
+模型请求由扩展直接发出。字幕分析会发送标题、分 P 名称和字幕，音频分析会发送标题和分段音轨给 Gemini。社区缓存拿不到这些内容和模型密钥。密钥以明文保存在本机扩展存储中，请只使用可信的接口。
 
-When enabled, BiliSkip automatically checks the community cache on a local miss using the video ID, part ID and duration. The server sees your IP. No model key is needed for lookup. **Uploads are off by default.** Opt in and save to contribute new segment times and categories. The cache never receives provider keys, captions or audio. Pending suggestions require manual skipping. Community consensus can be wrong. Server integration tests require Python 3.
+</details>
+
+<details>
+<summary><strong>哪些视频能用？怎么反馈误跳？</strong></summary>
+
+支持普通 BV 视频和多 P 切换。暂不支持直播、番剧，也看不见只出现在画面里的广告。遇到误跳或漏跳，欢迎[提个 Issue](https://github.com/Tentac1on/BiliSkip/issues/new)，附上 BV 号、分 P、时间段、模型名，以及你希望它怎么处理。截图记得遮住密钥。
+
+</details>
+
+## 一起改进
+
+准备 Node.js 20+ 和 Python 3，在项目根目录运行 `npm install` 和 `npm test`。测试会重新构建扩展，并用模拟播放器、本地 HTTP 服务和 SQLite 验证行为，无需真实密钥。只构建用 `npm run build`。提交时请同步更新 `dist`。
+
+[MIT](LICENSE) · 独立开源项目，与哔哩哔哩无隶属关系。
