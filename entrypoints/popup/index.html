@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh"><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}body{width:328px;margin:0;padding:20px;font:14px/1.5 system-ui;background:#f4f7fa;color:#142b40}
+header{display:flex;align-items:center;justify-content:space-between}b{font-size:23px;letter-spacing:-1px}span{color:#007f82}
+p{background:#dcf2ef;border-radius:10px;padding:12px;color:#155956;overflow-wrap:anywhere}
+input:not([type=checkbox]),select,button{width:100%;padding:10px;border:1px solid #ccd7e0;border-radius:8px;margin:4px 0 12px;font:inherit;background:white}
+button{cursor:pointer;color:white;background:#116568;border:none;font-weight:bold;margin:14px 0 0}
+small{display:block;color:#506478}input{accent-color:teal}
+</style>
+<header><b><img src="icons/32.png" width="26" height="26" style="vertical-align:middle;margin-right:6px" alt="">Bili<span>Skip</span></b><label><input type="checkbox" id="enabled"> 自动跳过</label></header>
+<p id="status">等待视频</p>
+<label>服务商<select id="provider"><option>Gemini</option><option>Qwen</option><option>DeepSeek</option></select></label>
+<label>模型 ID<input id="model"></label>
+<label>API Key<input type="password" id="key" autocomplete="off"></label>
+<label><input id="audio" type="checkbox"> 字幕不足时用 Gemini 分析音频</label>
+<label id="extra" hidden>Gemini 音频 API Key<input id="audioKey" type="password" autocomplete="off"></label>
+<small>标题和字幕发送至所选服务。开启音频后，缺少有效字幕时会将标题和音轨发送给 Gemini，可能计费。密钥仅存本机，未加密。</small>
+<button id="save">保存并应用到视频页</button>
+<button id="review" style="background:#e0ecef;color:#155956">重新分析当前视频（跳过缓存）</button>
+<small>使用已保存的配置再请求一次模型，可能计费。</small>
+<script src="popup.js"></script></html>
