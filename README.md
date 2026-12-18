@@ -18,7 +18,7 @@ BiliSkip 是一款独立开发的 Chrome 扩展。它通过你选择的模型分
 
 1. 点击本页 **Code → Download ZIP**，解压后保留整个项目文件夹。
 2. 打开 `chrome://extensions/`，开启「开发者模式」，点击「加载已解压的扩展程序」，选择 **dist** 文件夹。
-3. 点击 BiliSkip 图标，仅查询社区缓存可留空 API Key。要自行分析，请选择 Gemini、Qwen（北京）或 DeepSeek 并填入自己的 API Key。检查音频选项，勾选「自动跳过」并保存。
+3. 点击 BiliSkip 图标，仅查询社区缓存可留空 API Key。要自行分析，请选择 Gemini、Qwen或 DeepSeek 并填入自己的 API Key。检查音频选项，勾选「自动跳过」并保存。
 4. 刷新 B 站视频页。识别结束后查看进度条。想重新判断时点击「重新分析当前视频」，有密钥时会重新请求模型，否则只刷新社区结果。
 
 ### 数据与费用
