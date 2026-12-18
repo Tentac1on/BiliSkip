@@ -1,23 +1,86 @@
-<!doctype html><html lang="zh"><meta charset="utf-8">
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>BiliSkip</title>
 <style>
-*{box-sizing:border-box}body{width:328px;margin:0;padding:20px;font:14px/1.5 system-ui;background:#f4f7fa;color:#142b40}
-header{display:flex;align-items:center;justify-content:space-between}b{font-size:23px;letter-spacing:-1px}span{color:#007f82}
-p{background:#dcf2ef;border-radius:10px;padding:12px;color:#155956;overflow-wrap:anywhere}
-input:not([type=checkbox]),select,button{width:100%;padding:10px;border:1px solid #ccd7e0;border-radius:8px;margin:4px 0 12px;font:inherit;background:white}
-button{cursor:pointer;color:white;background:#116568;border:none;font-weight:bold;margin:14px 0 0}
-small{display:block;color:#506478}input{accent-color:teal}
+*{box-sizing:border-box}
+body{width:336px;margin:0;padding:16px;background:#f5f8fa;color:#162f42;font:14px/1.5 system-ui,sans-serif}
+header,.row,summary,.option,.brand{display:flex;align-items:center}
+header,.row,summary{justify-content:space-between}
+.brand{gap:8px;font-size:22px;letter-spacing:-1px}
+.brand span{color:#077c80}
+button,select,input{font:inherit;color:inherit}
+button,summary,select,input[type=checkbox],.option,.toggle{cursor:pointer}
+button{border:0;background:none;padding:0}
+:focus-visible{outline:2px solid #008abe;outline-offset:3px}
+#review{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:#11696d;padding:6px 0}
+#review:hover{text-decoration:underline}
+#status{margin:12px 0;padding:10px 12px;color:#155956;background:#dcf2ef;border-radius:10px;overflow-wrap:anywhere;font-size:13px}
+section{background:white;border:1px solid #dfe8ed;border-radius:13px;padding:0 14px}
+.row,summary{min-height:46px}
+.row{border-top:1px solid #e8eff2}
+summary{list-style:none;font-weight:600}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"";width:7px;height:7px;border:solid #566f81;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 5px 0 0}
+details[open] summary:after{transform:rotate(225deg);margin-top:4px}
+#fields{font-size:13px;padding-bottom:4px;color:#3e576b}
+input:not([type=checkbox]),select{display:block;width:100%;border:1px solid #cbd9e0;background:#f9fbfc;border-radius:7px;margin:3px 0 9px;padding:6px 8px;font-size:14px;color:#162f42}
+input[type=checkbox]{accent-color:#087d80;width:16px;height:16px;margin:0;vertical-align:middle}
+small{display:block;margin:5px 0 10px;overflow-wrap:anywhere;font-size:12px;color:#536b7c}
+.option{gap:6px}
+.help{display:grid;place-items:center;width:24px;height:30px;border-radius:6px;color:#637b89}
+.help:before{content:'?';font:600 12px/16px system-ui;width:16px;height:16px;border:1px solid currentColor;border-radius:50%}
+.help:hover,.help[aria-expanded=true]{color:#007479;background:#eaf7f6}
+.tip{position:fixed;z-index:3;width:276px;padding:11px 13px;border-radius:10px;color:white;background:#193648;font-size:12px;line-height:1.65;box-shadow:0 5px 18px #102c4233}
+.tip:after{content:'';position:absolute;left:var(--arrow);bottom:-5px;width:10px;height:10px;background:inherit;transform:rotate(45deg)}
+.tip.below:after{bottom:auto;top:-5px}
+.toggle{font-weight:650;min-height:54px}
+#enabled{appearance:none;width:40px;height:23px;border-radius:20px;background:#899eab;padding:3px;transition:background .15s}
+#enabled:checked{background:#087d80}
+#enabled:before{display:block;content:'';width:17px;height:17px;border-radius:50%;background:white;box-shadow:0 1px 3px #15334633;transition:transform .15s}
+#enabled:checked:before{transform:translateX(17px)}
+#error{color:#a52a21;margin:8px 0 0}
+#error:empty{display:none}
+#save{width:100%;font-weight:600;color:white;background:#116568;border-radius:10px;padding:10px;margin-top:12px}
+#save:hover{background:#0a5559}
 </style>
-<header><b><img src="icons/32.png" width="26" height="26" style="vertical-align:middle;margin-right:6px" alt="">Bili<span>Skip</span></b><label><input type="checkbox" id="enabled"> 自动跳过</label></header>
-<p id="status">等待视频</p>
-<label>服务商<select id="provider"><option>Gemini</option><option>Qwen</option><option>DeepSeek</option></select></label>
-<label>模型 ID<input id="model"></label>
-<label>API Key<input type="password" id="key" autocomplete="off"></label>
-<label><input id="audio" type="checkbox"> 字幕不足时用 Gemini 分析音频</label>
-<label id="extra" hidden>Gemini 音频 API Key<input id="audioKey" type="password" autocomplete="off"></label>
-<small>标题和字幕发送至所选服务。开启音频后，缺少有效字幕时会将标题和音轨发送给 Gemini，可能计费。密钥仅存本机，未加密。</small>
-<label><input type="checkbox" id="share"> 上传识别结果到社区缓存</label>
-<small>启用后自动用 BV 号、CID 和时长查询缓存，服务端可见 IP。勾选后另上传新区间和类别，不上传密钥、字幕或音频。未填密钥时只查缓存。</small>
+<header>
+  <b class="brand"><img src="icons/32.png" width="26" height="26" alt=""><strong>Bili<span>Skip</span></strong></b>
+  <button id="review" title="用已保存的配置重新分析当前视频，调用模型可能计费">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>
+    重新分析
+  </button>
+</header>
+<p id="status" role="status">等待视频</p>
+<section>
+  <details id="settings">
+    <summary>模型与 API 设置</summary>
+    <div id="fields">
+      <label>服务商<select id="provider"><option>Gemini</option><option>Qwen</option><option>DeepSeek</option><option value="Custom">自定义 API</option></select></label>
+      <div id="custom" hidden>
+        <label>接口格式<select id="protocol"><option value="chat">OpenAI Chat Completions</option><option value="messages">Anthropic Messages</option></select></label>
+        <label>API 地址<input type="url" id="endpoint" autocomplete="off" spellcheck="false" placeholder="https://api.example.com/v1"></label>
+        <label><input type="checkbox" id="full"> 使用完整地址，不追加路径</label>
+        <small id="preview"></small>
+      </div>
+      <label>模型 ID<input id="model"></label>
+      <label>API Key<input type="password" id="key" autocomplete="off"></label>
+      <label id="extra" hidden>Gemini 音频 API Key<input id="audioKey" type="password" autocomplete="off"></label>
+    </div>
+  </details>
+  <div class="row">
+    <div class="option"><label for="audio">字幕不足时用 Gemini 分析音频</label><button class="help" id="audioHelp" aria-label="音频分析说明" aria-controls="audioTip" aria-expanded="false"></button></div>
+    <input id="audio" type="checkbox" aria-describedby="audioTip">
+  </div>
+  <div class="row">
+    <div class="option"><label for="share">上传识别结果到社区缓存</label><button class="help" id="shareHelp" aria-label="社区缓存说明" aria-controls="shareTip" aria-expanded="false"></button></div>
+    <input id="share" type="checkbox" aria-describedby="shareTip">
+  </div>
+  <label class="row toggle">自动跳过<input type="checkbox" role="switch" id="enabled"></label>
+</section>
+<div class="tip" role="tooltip" id="audioTip" hidden>标题和字幕会发给所选模型。开启后，字幕不足时会把标题和音轨发给 Gemini，可能计费。其他服务商需在模型设置中另填 Gemini 密钥。密钥仅保存在本机，未加密。</div>
+<div class="tip" role="tooltip" id="shareTip" hidden>启用插件后会用 BV 号、CID 和时长查询社区缓存，服务端可见 IP。勾选后会额外上传新识别的区间和类别，不上传密钥、字幕或音频。普通云服务未填密钥时只查缓存。</div>
+<small id="error" role="alert"></small>
 <button id="save">保存并应用到视频页</button>
-<button id="review" style="background:#e0ecef;color:#155956">重新分析当前视频（跳过缓存）</button>
-<small>使用已保存的配置再请求一次模型，可能计费。</small>
-<script src="popup.js"></script></html>
+<script src="popup.js"></script>
+</html>
