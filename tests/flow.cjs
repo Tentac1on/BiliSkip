@@ -207,3 +207,79 @@ test('黄色默认播放，输入区回车不触发，Enter 跳过，继续看�
  v.currentTime=32;tick();button.children[1].onclick({stopPropagation(){}})
  key({...enter,composedPath:()=>[]});assert.equal(v.currentTime,32)
 })
+const service='https://biliskip-cache.tentac1on.workers.dev'
+test('只向共享服务发送区间白名单，无凭证，无字幕，无密钥',async()=>{
+ const {bg,db}=mock('Gemini')
+ db.config.cloud='https://other.demo.workers.dev'
+ db.config.upload=true
+ db.config.key='secret-marker'
+ const real=bg.fetch, calls=[]
+ bg.fetch=async (u,o)=>{
+  if(!u.startsWith(service))return real(u,o)
+  calls.push([u,o])
+  return {ok:true,json:async()=>({state:'miss'})}
+ }
+ await bg.analyze({bv:'BV1XumozJEBJ',p:1})
+ assert.equal(calls.length,2)
+ assert.equal(calls[1][1].credentials,'omit')
+ assert.equal(calls[1][1].redirect,'error')
+ assert.deepEqual(Object.keys(calls[1][1].headers),['Content-Type'])
+ assert.deepEqual(Object.keys(JSON.parse(calls[1][1].body)[0]).sort(),['end','kind','start'])
+ assert.doesNotMatch(JSON.stringify(calls),/secret-marker|字幕|Authorization|x-goog/i)
+})
+test('无密钥用户只查缓存，待核验结果不可自动跳过',async()=>{
+ const {bg,db}=mock('Gemini')
+ db.config.key=''
+ bg.metadata=async()=>({cid:1,duration:100})
+ bg.fetch=async()=>({ok:true,json:async()=>({state:'pending',segments:[{start:5,end:20,kind:'paid'}]})})
+ const r={bv:'BV1XumozJEBJ',p:1}
+ assert.equal((await bg.analyze(r)).segments[0].kind,'recommend')
+ bg.fetch=async()=>{throw Error('offline')}
+ await assert.rejects(bg.analyze(r,true),/共享服务不可用/)
+})
+test('拒绝云端越界或超长区间，已核验空结果避免模型请求',async()=>{
+ const {bg,db}=mock('Gemini')
+ assert.equal(bg.sharedSegments([{start:0,end:90,kind:'paid'}],100,true),null)
+ bg.metadata=async()=>({cid:1,duration:100})
+ bg.fetch=async()=>({ok:true,json:async()=>({state:'verified',segments:[]})})
+ assert.equal((await bg.analyze({bv:'BV1XumozJEBJ',p:1})).source,'cloud')
+})
+test('固定后台服务，默认只查询，忽略旧地址与旧授权',async()=>{
+ const {bg,db}=mock('Gemini')
+ Object.assign(db.config,{cloud:'https://other.demo.workers.dev',share:true})
+ const real=bg.fetch,calls=[]
+ bg.fetch=async(u,o)=>{
+  if(!u.includes('workers.dev'))return real(u,o)
+  calls.push([u,o.method||'GET'])
+  return {ok:true,json:async()=>({state:'miss'})}
+ }
+ await bg.analyze({bv:'BV1XumozJEBJ',p:1})
+ assert.deepEqual(calls,[[service+'/v1/BV1XumozJEBJ/1/100','GET']])
+ const manifest=require('../dist/manifest.json')
+ assert.deepEqual(manifest.host_permissions.filter(x=>x.includes('workers.dev')),[service+'/*'])
+ for(const file of ['popup.html','popup.js','content.js'])assert.doesNotMatch(fs.readFileSync('dist/'+file,'utf8'),/workers\.dev|readCloud|Workers 地址/)
+})
+test('分析期间撤销上传后不再提交',async()=>{
+ const {bg,db}=mock('Gemini')
+ db.config.upload=true
+ const detect=bg.detect
+ bg.detect=async(...args)=>{db.config={...db.config,upload:false};return detect(...args)}
+ let posts=0
+ bg.cloudCall=async()=>{posts++}
+ await bg.analyze({bv:'BV1XumozJEBJ',p:1},true)
+ assert.equal(posts,0)
+})
+test('弹窗支持无密钥保存，上传选项独立且默认关闭',async()=>{
+ const fields={},db={config:{enabled:true,share:true,cloud:'https://other.demo.workers.dev'}}
+ run('popup',{document:{getElementById:id=>fields[id]??={}},setInterval(){},
+ chrome:{storage:{local:{get:async()=>db,set:async x=>Object.assign(db,x)}},tabs:{query:async()=>[{id:1}],sendMessage:async()=>''}}})
+ await new Promise(setImmediate)
+ assert.equal(fields.share.checked,false)
+ for(const choice of [false,true,false]){
+  fields.share.checked=choice
+  await fields.save.onclick()
+  assert.equal(db.config.upload,choice)
+  assert.equal(db.config.key,'')
+  assert.equal('cloud' in db.config,false)
+ }
+})
