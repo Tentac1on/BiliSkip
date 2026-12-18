@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 164" width="840" height="164" role="img" aria-labelledby="title">
+  <title id="title">BiliSkip · 绿色商单自动跳过，黄色推荐按 Enter 跳过</title>
+  <rect width="840" height="164" rx="18" fill="#102437"/>
+  <g font-family="system-ui, sans-serif" font-size="17" fill="#e6f5ff">
+    <g text-anchor="middle" font-weight="600">
+      <text x="220" y="41" fill="#59ee9f">商单 · 自动跳过</text>
+      <text x="582" y="41" fill="#ffda62">推荐 · 按 Enter 跳过</text>
+    </g>
+    <path d="M220 53v15" stroke="#22dc76" stroke-width="2"/>
+    <path d="M582 53v15" stroke="#ffcf32" stroke-width="2"/>
+    <rect x="34" y="75" width="772" height="8" rx="4" fill="#506478"/>
+    <rect x="34" y="75" width="352" height="8" rx="4" fill="#00aeec"/>
+    <path d="M172 79H268" stroke="#22dc76" stroke-width="8"/>
+    <path d="M548 79H616" stroke="#ffcf32" stroke-width="8"/>
+    <circle cx="386" cy="79" r="8" fill="white"/>
+    <path d="M36 111h5v18h-5zm9 0h5v18h-5z" fill="white"/>
+    <text x="72" y="126">04:24<tspan fill="#a1b4c5"> / 09:39</tspan></text>
+    <text x="806" y="126" text-anchor="end" fill="#a1b4c5" font-size="15">BiliSkip　/　进度条示意</text>
+  </g>
+</svg>
