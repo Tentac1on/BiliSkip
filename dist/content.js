@@ -2,12 +2,34 @@
 const models = {
     Gemini: 'gemini-3.5-flash-lite',
     Qwen: 'qwen3.5-flash',
-    DeepSeek: 'deepseek-flash'
+    DeepSeek: 'deepseek-flash',
+    Custom: ''
 };
 function route(url) {
     const u = new URL(url), bv = u.pathname.match(/^\/video\/(BV[a-zA-Z0-9]+)(?:\/|$)/)?.[1];
     const p = Number(u.searchParams.get('p') || 1);
     return bv && Number.isSafeInteger(p) && p > 0 ? { bv, p } : null;
+}
+function customTarget(value, protocol = 'chat', full = false) {
+    let url;
+    try {
+        url = new URL(value.trim());
+    }
+    catch {
+        throw Error('请填写完整的 API 地址');
+    }
+    const local = ['localhost', '127.0.0.1'].includes(url.hostname);
+    if (url.protocol !== 'https:' && !(local && url.protocol === 'http:'))
+        throw Error('远程 API 必须使用 HTTPS');
+    if (url.username || url.password || url.search || url.hash)
+        throw Error('地址中不能包含账号、密钥、查询参数或锚点');
+    const suffix = protocol === 'messages' ? '/messages' : '/chat/completions';
+    if (!full) {
+        const path = url.pathname.replace(/\/+$/, '') || '/v1';
+        url.pathname = path.endsWith(suffix) ? path : path + suffix;
+    }
+    // Chrome host match patterns scope grants by scheme and hostname, independent of port.
+    return { url: url.href, permission: url.protocol + '//' + url.hostname + '/*', local };
 }
 function attach(video, segments, notice, valid, offer) {
     const handled = new Set();

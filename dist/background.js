@@ -2,12 +2,34 @@
 const models = {
     Gemini: 'gemini-3.5-flash-lite',
     Qwen: 'qwen3.5-flash',
-    DeepSeek: 'deepseek-flash'
+    DeepSeek: 'deepseek-flash',
+    Custom: ''
 };
 function route(url) {
     const u = new URL(url), bv = u.pathname.match(/^\/video\/(BV[a-zA-Z0-9]+)(?:\/|$)/)?.[1];
     const p = Number(u.searchParams.get('p') || 1);
     return bv && Number.isSafeInteger(p) && p > 0 ? { bv, p } : null;
+}
+function customTarget(value, protocol = 'chat', full = false) {
+    let url;
+    try {
+        url = new URL(value.trim());
+    }
+    catch {
+        throw Error('请填写完整的 API 地址');
+    }
+    const local = ['localhost', '127.0.0.1'].includes(url.hostname);
+    if (url.protocol !== 'https:' && !(local && url.protocol === 'http:'))
+        throw Error('远程 API 必须使用 HTTPS');
+    if (url.username || url.password || url.search || url.hash)
+        throw Error('地址中不能包含账号、密钥、查询参数或锚点');
+    const suffix = protocol === 'messages' ? '/messages' : '/chat/completions';
+    if (!full) {
+        const path = url.pathname.replace(/\/+$/, '') || '/v1';
+        url.pathname = path.endsWith(suffix) ? path : path + suffix;
+    }
+    // Chrome host match patterns scope grants by scheme and hostname, independent of port.
+    return { url: url.href, permission: url.protocol + '//' + url.hostname + '/*', local };
 }
 async function request(url, init = {}) {
     const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(init.method ? 26000 : 12000), ...init });
@@ -113,6 +135,31 @@ async function detect(cfg, title, rows, duration, review = false) {
     const prompt = promotionRules + (review ? '请再检查片头、转场和结尾。' : '') + '仅返回 JSON {"segments":[{"start":整数,"end":整数,"kind":"paid"}]}。使用从0开始的字幕行号，start含引入语，end是恢复正片第一行（不包含），片尾用总行数。按时间排序，禁止重叠，没有则segments为空数组。\n' + JSON.stringify({ title, count: rows.length, lines: rows.map((r, i) => [i, r.content]) });
     if (prompt.length > 120000)
         throw Error('字幕过长');
+    if (cfg.provider === 'Custom') {
+        const target = customTarget(cfg.endpoint || '', cfg.protocol, cfg.full);
+        if (new URL(target.url).hostname === new URL(CACHE_ORIGIN).hostname)
+            throw Error('社区缓存不能作为模型接口');
+        if (!cfg.model || (!cfg.key && !target.local))
+            throw Error('请检查自定义模型和密钥');
+        if (!await chrome.permissions.contains({ origins: [target.permission] }))
+            throw Error('请重新保存并授权自定义 API');
+        const messages = cfg.protocol === 'messages';
+        const headers = { 'Content-Type': 'application/json' };
+        if (messages)
+            headers['anthropic-version'] = '2023-06-01';
+        if (cfg.key) {
+            if (messages)
+                headers['x-api-key'] = cfg.key;
+            else
+                headers.Authorization = 'Bearer ' + cfg.key;
+        }
+        const body = { model: cfg.model, messages: [{ role: 'user', content: prompt }], ...(messages ? { max_tokens: 4096 } : {}) };
+        const data = await request(target.url, { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', headers, body: JSON.stringify(body) });
+        const raw = messages ? data.content?.filter((x) => x.type === 'text').map((x) => x.text).join('') : data.choices?.[0]?.message?.content;
+        if (typeof raw !== 'string' || !raw.trim())
+            throw Error('自定义 API 未返回文本，请检查接口格式');
+        return parseSegments(raw, rows, duration);
+    }
     const google = cfg.provider === 'Gemini', qwen = cfg.provider === 'Qwen';
     const url = google ? 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(cfg.model) + ':generateContent' :
         qwen ? 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions' : 'https://api.deepseek.com/chat/completions';
@@ -229,32 +276,34 @@ async function analyze(r, review = false, tabId) {
     if (!c?.enabled)
         return { message: '请先在插件中配置并启用' };
     const { cid, title, duration } = await metadata(r);
-    const id = ['v5', c.audio !== false, r.bv, cid, c.provider, c.model].join(':');
+    const target = c.provider === 'Custom' ? customTarget(c.endpoint || '', c.protocol, c.full) : null;
+    const canAnalyze = !!c.key || !!target?.local;
+    const id = ['v5', c.audio !== false, r.bv, cid, c.provider, c.model].join(':') + (target ? JSON.stringify([target.url, c.protocol]) : '');
     const saved = (await chrome.storage.local.get(id))[id];
     if (saved && !review && (saved.segments.length || Date.now() - saved.at < 86400000))
         return { ...saved, message: '本地缓存' };
     const remoteId = ['shared1', CACHE_ORIGIN, r.bv, cid, duration].join(':');
-    const job = [id, CACHE_ORIGIN, !!c.key, c.upload, review].join('|');
+    const job = [id, CACHE_ORIGIN, canAnalyze, c.upload, review].join('|');
     if (pending.has(job))
         return pending.get(job);
     const task = (async () => {
-        if (!review || !c.key) {
+        if (!review || !canAnalyze) {
             const hit = (await chrome.storage.local.get(remoteId))[remoteId];
-            if (!review && hit && Date.now() - hit.at < (hit.verified ? 3600000 : 300000) && (!c.key || hit.verified))
+            if (!review && hit && Date.now() - hit.at < (hit.verified ? 3600000 : 300000) && (!canAnalyze || hit.verified))
                 return hit;
             let remote;
             try {
                 remote = await cloudCall(r.bv, cid, duration);
             }
             catch {
-                if (!c.key)
+                if (!canAnalyze)
                     throw Error('共享服务不可用，未调用模型');
             }
-            if (remote && (remote.verified || !c.key)) {
+            if (remote && (remote.verified || !canAnalyze)) {
                 await chrome.storage.local.set({ [remoteId]: remote });
                 return remote;
             }
-            if (!c.key)
+            if (!canAnalyze)
                 return { message: '暂无可用共享结果' };
         }
         let track;
