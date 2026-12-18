@@ -8,7 +8,7 @@ const models={
  DeepSeek:'deepseek-flash'
 }
 type Provider=keyof typeof models
-type Config={enabled:boolean,provider:Provider,model:string,key:string,audioKey?:string,audio?:boolean}
+type Config={upload?:boolean,enabled:boolean,provider:Provider,model:string,key:string,audioKey?:string,audio?:boolean}
 function route(url:string):Route|null{
  const u=new URL(url), bv=u.pathname.match(/^\/video\/(BV[a-zA-Z0-9]+)(?:\/|$)/)?.[1]
  const p=Number(u.searchParams.get('p')||1)
