@@ -3,7 +3,7 @@ let ts
 try {ts=require('typescript')} catch {ts=require('/Applications/Visual Studio Code.app/Contents/Resources/app/extensions/node_modules/typescript/lib/typescript.js')}
 fs.mkdirSync('dist',{recursive:true})
 for(const [name,files] of Object.entries({
- background:['modules/bilibili/subtitle','modules/detector/llm','modules/detector/audio','modules/storage/cache','entrypoints/background'],
+ background:['modules/bilibili/subtitle','modules/detector/llm','modules/detector/audio','modules/storage/cloud','modules/storage/cache','entrypoints/background'],
  content:['modules/player/controller','modules/player/markers','modules/bilibili/audio','entrypoints/content'],
  popup:['entrypoints/popup/index']
 })){

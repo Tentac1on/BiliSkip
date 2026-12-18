@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "BiliSkip",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "识别视频中的商业口播和自愿推荐，绿色自动跳过，黄色可按 Enter 跳过。",
   "permissions": [
     "storage"
   ],
   "host_permissions": [
+    "https://biliskip-cache.tentac1on.workers.dev/*",
     "https://api.bilibili.com/*",
     "https://*.hdslb.com/*",
     "https://www.bilibili.com/*",

@@ -6,3 +6,6 @@ node_modules/
 *.zip
 *.log
 .vscode/
+.wrangler/
+.dev.vars*
+server/wrangler.local.toml
