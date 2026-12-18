@@ -15,6 +15,8 @@ small{display:block;color:#506478}input{accent-color:teal}
 <label><input id="audio" type="checkbox"> 字幕不足时用 Gemini 分析音频</label>
 <label id="extra" hidden>Gemini 音频 API Key<input id="audioKey" type="password" autocomplete="off"></label>
 <small>标题和字幕发送至所选服务。开启音频后，缺少有效字幕时会将标题和音轨发送给 Gemini，可能计费。密钥仅存本机，未加密。</small>
+<label><input type="checkbox" id="share"> 上传识别结果到社区缓存</label>
+<small>启用后自动用 BV 号、CID 和时长查询缓存，服务端可见 IP。勾选后另上传新区间和类别，不上传密钥、字幕或音频。未填密钥时只查缓存。</small>
 <button id="save">保存并应用到视频页</button>
 <button id="review" style="background:#e0ecef;color:#155956">重新分析当前视频（跳过缓存）</button>
 <small>使用已保存的配置再请求一次模型，可能计费。</small>
