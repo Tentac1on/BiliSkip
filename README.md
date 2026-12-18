@@ -1,6 +1,6 @@
 <p align="center"><img src="icons/128.png" width="88" alt="BiliSkip"></p>
 <h1 align="center">BiliSkip</h1>
-<p align="center">自动跳过疑似商单，个人推荐由你决定。<br>Skip likely sponsorships on Bilibili. Keep recommendations optional.</p>
+<p align="center">恰饭？跳！基于LLM识别的自动跳过恰饭环节插件。无需依赖用户上传。<br>Skip likely sponsorships on Bilibili. Keep recommendations optional.</p>
 <p align="center"><a href="#中文">中文</a> · <a href="#english">English</a> · <a href="LICENSE">MIT</a></p>
 
 ## 中文
