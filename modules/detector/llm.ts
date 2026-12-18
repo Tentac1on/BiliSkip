@@ -13,6 +13,24 @@ function parseSegments(raw:string,rows:Cue[],duration:number):Segment[]{
 async function detect(cfg:Config,title:string,rows:Cue[],duration:number,review=false){
  const prompt=promotionRules+(review?'请再检查片头、转场和结尾。':'')+'仅返回 JSON {"segments":[{"start":整数,"end":整数,"kind":"paid"}]}。使用从0开始的字幕行号，start含引入语，end是恢复正片第一行（不包含），片尾用总行数。按时间排序，禁止重叠，没有则segments为空数组。\n'+JSON.stringify({title,count:rows.length,lines:rows.map((r,i)=>[i,r.content])})
  if(prompt.length>120000)throw Error('字幕过长')
+ if(cfg.provider==='Custom'){
+  const target=customTarget(cfg.endpoint||'',cfg.protocol,cfg.full)
+  if(new URL(target.url).hostname===new URL(CACHE_ORIGIN).hostname)throw Error('社区缓存不能作为模型接口')
+  if(!cfg.model||(!cfg.key&&!target.local))throw Error('请检查自定义模型和密钥')
+  if(!await chrome.permissions.contains({origins:[target.permission]}))throw Error('请重新保存并授权自定义 API')
+  const messages=cfg.protocol==='messages'
+  const headers:Record<string,string>={'Content-Type':'application/json'}
+  if(messages)headers['anthropic-version']='2023-06-01'
+  if(cfg.key){
+   if(messages)headers['x-api-key']=cfg.key
+   else headers.Authorization='Bearer '+cfg.key
+  }
+  const body={model:cfg.model,messages:[{role:'user',content:prompt}],...(messages?{max_tokens:4096}:{})}
+  const data=await request(target.url,{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',headers,body:JSON.stringify(body)})
+  const raw=messages?data.content?.filter((x:any)=>x.type==='text').map((x:any)=>x.text).join(''):data.choices?.[0]?.message?.content
+  if(typeof raw!=='string'||!raw.trim())throw Error('自定义 API 未返回文本，请检查接口格式')
+  return parseSegments(raw,rows,duration)
+ }
  const google=cfg.provider==='Gemini',qwen=cfg.provider==='Qwen'
  const url=google?'https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent':
  qwen?'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions':'https://api.deepseek.com/chat/completions'
