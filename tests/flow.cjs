@@ -271,7 +271,7 @@ test('分析期间撤销上传后不再提交',async()=>{
 })
 test('弹窗支持无密钥保存，上传选项独立且默认关闭',async()=>{
  const fields={},db={config:{enabled:true,share:true,cloud:'https://other.demo.workers.dev'}}
- run('popup',{document:{getElementById:id=>fields[id]??={}},setInterval(){},
+ run('popup',{window:{addEventListener(){}},document:{querySelectorAll:()=>[],addEventListener(){},getElementById:id=>fields[id]??={}},setInterval(){},
  chrome:{storage:{local:{get:async()=>db,set:async x=>Object.assign(db,x)}},tabs:{query:async()=>[{id:1}],sendMessage:async()=>''}}})
  await new Promise(setImmediate)
  assert.equal(fields.share.checked,false)
@@ -282,4 +282,79 @@ test('弹窗支持无密钥保存，上传选项独立且默认关闭',async()=>
   assert.equal(db.config.key,'')
   assert.equal('cloud' in db.config,false)
  }
+})
+
+test('自定义接口规范化路径并限制明文 HTTP',()=>{
+ const {bg}=mock('Custom')
+ assert.equal(bg.customTarget('https://a.test').url,'https://a.test/v1/chat/completions')
+ assert.equal(bg.customTarget('https://a.test/api/v2/').url,'https://a.test/api/v2/chat/completions')
+ assert.equal(bg.customTarget('https://a.test/v1/messages','messages').url,'https://a.test/v1/messages')
+ assert.equal(bg.customTarget('https://a.test/custom','chat',true).url,'https://a.test/custom')
+ for(const bad of ['http://remote.test','https://user:pw@host.test','https://host.test/?key=abc','file:///tmp/a','http://localhost.evil.test'])assert.throws(()=>bg.customTarget(bad))
+})
+test('弹窗仅申请指定站点，切换地址清除旧密钥，拒绝权限不保存',async()=>{
+ const fields={},db={config:{enabled:true,key:'old',provider:'Gemini'}},origins=[]
+ let allow=false
+ run('popup',{URL,window:{addEventListener(){}},document:{querySelectorAll:()=>[],addEventListener(){},getElementById:id=>fields[id]??={}},setInterval(){},
+ chrome:{permissions:{request:async o=>{origins.push(...o.origins);return allow}},storage:{local:{get:async()=>db,set:async x=>Object.assign(db,x)}},tabs:{query:async()=>[{id:1}],sendMessage:async()=>''}}})
+ await new Promise(setImmediate)
+ fields.provider.value='Custom';fields.provider.onchange()
+ assert.equal(fields.key.value,'')
+ fields.model.value='model';fields.key.value='another'
+ fields.endpoint.value='https://models.example.net:8443/v1';fields.endpoint.oninput()
+ assert.equal(fields.key.value,'')
+ fields.key.value='userKey'
+ await fields.save.onclick()
+ assert.match(fields.error.textContent,/权限/)
+ assert.equal(db.config.provider,'Gemini')
+ allow=true;await fields.save.onclick()
+ assert.deepEqual(origins,['https://models.example.net/*','https://models.example.net/*'])
+ assert.equal(db.config.endpoint,fields.endpoint.value)
+ assert.equal(db.config.key,'userKey')
+})
+test('自定义模型拒绝社区缓存主机和未授权端点',async()=>{
+ const {bg,db}=mock('Custom')
+ bg.chrome.permissions={contains:async()=>false}
+ bg.fetch=async()=>assert.fail('unexpected request')
+ db.config.endpoint=service
+ await assert.rejects(bg.detect(db.config,'',[],100),/社区缓存/)
+ db.config.endpoint='https://other.example.net'
+ await assert.rejects(bg.detect(db.config,'',[],100),/授权/)
+})
+test('本地 HTTP 联调两种协议、免密调用、重定向拦截和端点缓存隔离',async t=>{
+ const calls=[]
+ const server=require('node:http').createServer(async(req,res)=>{
+  let payload=''
+  for await(const part of req)payload+=part
+  calls.push({url:req.url,headers:req.headers,body:JSON.parse(payload)})
+  if(req.url==='/redirect'){res.writeHead(307,{Location:'/leak'});res.end();return}
+  const text='{"segments":[{"start":1,"end":3,"kind":"paid"}]}'
+  res.end(JSON.stringify(req.url.endsWith('/messages')?{content:[{type:'text',text}]}:{choices:[{message:{content:text}}]}))
+ })
+ await new Promise((resolve,reject)=>server.on('error',reject).listen(0,'127.0.0.1',resolve))
+ t.after(()=>server.close())
+ const root='http://127.0.0.1:'+server.address().port
+ const {bg,db}=mock('Custom'),r={bv:'BV1XumozJEBJ',p:1}
+ bg.chrome.permissions={contains:async o=>o.origins[0]==='http://127.0.0.1/*'}
+ const fallback=bg.fetch
+ bg.fetch=(u,o)=>u.startsWith(root)?fetch(u,o):fallback(u,o)
+ bg.cloudCall=async()=>null
+ Object.assign(db.config,{endpoint:root,key:'',audioKey:'audio-only'})
+ assert.equal((await bg.analyze(r)).segments[0].start,10)
+ assert.equal(calls[0].url,'/v1/chat/completions')
+ assert.equal(calls[0].headers.authorization,undefined)
+ assert.deepEqual(Object.keys(calls[0].body),['model','messages'])
+ Object.assign(db.config,{endpoint:root+'/other',key:'chat-key'})
+ await bg.analyze(r)
+ assert.equal(calls[1].headers.authorization,'Bearer chat-key')
+ Object.assign(db.config,{protocol:'messages',key:'other-key'})
+ await bg.analyze(r)
+ assert.equal(calls[2].url,'/other/messages')
+ assert.equal(calls[2].headers['x-api-key'],'other-key')
+ assert.equal(calls[2].headers.authorization,undefined)
+ assert.equal(calls[2].body.max_tokens,4096)
+ Object.assign(db.config,{endpoint:root+'/redirect',full:true})
+ await assert.rejects(bg.analyze(r),/fetch failed/)
+ assert.equal(calls.length,4)
+ assert.doesNotMatch(JSON.stringify(calls),/audio-only/)
 })
