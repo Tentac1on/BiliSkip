@@ -77,4 +77,4 @@ BiliSkip 是个给 B 站网页端用的 Chrome 扩展。它会把视频里的推
 
 准备 Node.js 20+ 和 Python 3，在项目根目录运行 `npm install` 和 `npm test`。测试会重新构建扩展，并用模拟播放器、本地 HTTP 服务和 SQLite 验证行为，无需真实密钥。只构建用 `npm run build`。提交时请同步更新 `dist`。
 
-[MIT](LICENSE) · 独立开源项目，与哔哩哔哩无隶属关系。
+[MIT](LICENSE)
