@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BiliSkip",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "识别视频中的商业口播和自愿推荐，绿色自动跳过，黄色可按 Enter 跳过。",
   "permissions": [
     "storage"

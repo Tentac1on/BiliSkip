@@ -56,6 +56,8 @@ small{display:block;margin:5px 0 10px;overflow-wrap:anywhere;font-size:12px;colo
   <details id="settings">
     <summary>模型与 API 设置</summary>
     <div id="fields">
+      <label>识别模式<select id="mode"><option value="smart">智能 · 复核存疑片段</option><option value="fast">快速 · 仅初判</option><option value="deep">深度 · 复核全部候选</option></select></label>
+      <small>复核会额外发送相关字幕或音频，可能计费。</small>
       <label>服务商<select id="provider"><option>Gemini</option><option>Qwen</option><option>DeepSeek</option><option value="Custom">自定义 API</option></select></label>
       <div id="custom" hidden>
         <label>接口格式<select id="protocol"><option value="chat">OpenAI Chat Completions</option><option value="messages">Anthropic Messages</option></select></label>
