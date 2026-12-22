@@ -1,4 +1,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs')
+function parse(raw,rows,duration){
+ const {bg}=mock('Gemini')
+ return bg.toTimes(bg.candidates(raw,rows.length,true).map(bg.segment),rows,duration)
+}
 const url='https://www.bilibili.com/video/BV12345678/'
 function run(name,env){
  vm.createContext(env)
@@ -16,7 +20,7 @@ function mock(provider){
  else if(u.includes('/player/'))data={code:0,data:{subtitle:{subtitles:u.endsWith('3')?[]:[{lan:'zh',subtitle_url:'//i.hdslb.com/t'}]}}}
  else if(u.includes('hdslb')) data={body:Array.from({length:10},(_,i)=>({from:i*10,to:i*10+10,content:'字幕'}))}
  else{
- const text='{"segments":[{"start":1,"end":3,"kind":"paid"},{"start":5,"end":6,"kind":"recommend"}]}'
+ const text='{"segments":[{"start":1,"end":3,"kind":"paid","skippable":true,"uncertain":false},{"start":5,"end":6,"kind":"recommend"}]}'
  assert.ok(opt.body.includes('字幕'))
  data=provider==='Gemini'?{candidates:[{content:{parts:[{text}]}}]}:{choices:[{message:{content:text}}]}
  }
@@ -37,8 +41,8 @@ for(const provider of ['Gemini','Qwen','DeepSeek']){
 }
 test('拒绝越界及重叠',()=>{
  const {bg}=mock('Qwen')
- for(const end of [10,-1,0,1.5])assert.throws(()=>bg.parseSegments(JSON.stringify({segments:[{start:0,end}]}),[{from:1,to:2}],100))
- assert.throws(()=>bg.parseSegments('{"segments":[{"start":0,"end":1},{"start":0,"end":1}]}',[{from:1,to:2}],100))
+ for(const end of [10,-1,0,1.5])assert.throws(()=>parse(JSON.stringify({segments:[{start:0,end}]}),[{from:1,to:2}],100))
+ assert.throws(()=>parse('{"segments":[{"start":0,"end":1},{"start":0,"end":1}]}',[{from:1,to:2}],100))
 })
 test('切P丢弃迟到结果、撤销回看、第二段跳过、切出停用',async()=>{
  const v=Object.assign(new EventTarget(),{duration:100,currentTime:12})
@@ -156,11 +160,13 @@ test('WAV 单声道编码、原进度条位置、清理与弹窗状态',async()=
  ctx.location=new URL(url+'?p=2');ctx.update()
  assert.equal(overlay,null)
 })
-test('连续间隙合并，保留超过五秒的正片，不改缓存',()=>{
+test('仅合并连续片段，保留短暂正片，不改缓存',()=>{
  const ctx=run('content',{URL,location:new URL('https://www.bilibili.com'),setInterval(){},document:{querySelector:()=>null},chrome:{runtime:{onMessage:{addListener(){}}}}})
- const raw=[{start:1,end:10},{start:12,end:20},{start:25,end:36},{start:41.1,end:50}]
+ const raw=[{start:1,end:10},{start:10,end:20},{start:20,end:36},{start:41.1,end:50}]
  assert.equal(JSON.stringify(ctx.bridgeGaps(raw)),'[{"start":1,"end":36},{"start":41.1,"end":50}]')
  assert.equal(raw[0].end,10)
+ assert.equal(ctx.bridgeGaps([{start:0,end:99,kind:'paid'},{start:100,end:120,kind:'paid'}],120).length,2)
+ assert.equal(ctx.bridgeGaps([{start:0,end:120,kind:'paid'}],120)[0].kind,'sponsored')
 })
 test('同一绿色区间一次跳完，右侧提示跟随播放器位置',async()=>{
  let resolve,layer,button,frame
@@ -169,7 +175,7 @@ test('同一绿色区间一次跳完，右侧提示跟随播放器位置',async(
  const video=Object.assign(new EventTarget(),{duration:100,currentTime:10,closest:()=>({querySelector:()=>bar}),getBoundingClientRect:()=>box})
  const doc={querySelector:()=>video,body:{append(el){button=el;el.isConnected=true;el.parentElement=this}},createElement:()=>({style:{},children:[],setAttribute(){},append(el){this.children.push(el)},remove(){this.isConnected=false}})}
  run('content',{URL,location:new URL(url),document:doc,window:{innerWidth:1200,innerHeight:800},requestAnimationFrame(f){frame=f},setInterval(){},setTimeout(){},chrome:{runtime:{onMessage:{addListener(){}},sendMessage:()=>new Promise(r=>resolve=r)}}})
- resolve({duration:100,segments:[{start:10,end:20,kind:'paid'},{start:23,end:40,kind:'paid'}]})
+ resolve({duration:100,segments:[{start:10,end:20,kind:'paid'},{start:20,end:40,kind:'paid'}]})
  await new Promise(setImmediate)
  assert.equal(layer.children.length,1)
  assert.equal(layer.children[0].style.width,'30%')
@@ -183,7 +189,7 @@ test('同一绿色区间一次跳完，右侧提示跟随播放器位置',async(
 test('软广无需明确赞助词；同一品牌的自愿建议只标黄',()=>{
  const {bg}=mock('Gemini')
  const rows=['用这个工具也可以','今天说回课程','这款耳机降噪续航全面升级','搜索专属口令立减','继续看实验'].map((content,i)=>({content,from:i*5,to:i*5+5}))
- const out=bg.parseSegments('{"segments":[{"start":0,"end":1,"kind":"recommend"},{"start":2,"end":4,"kind":"paid"}]}',rows,25)
+ const out=parse('{"segments":[{"start":0,"end":1,"kind":"recommend"},{"start":2,"end":4,"kind":"paid","skippable":true,"uncertain":false}]}',rows,25)
  assert.equal(out[0].kind,'recommend')
  assert.equal(out[1].kind,'paid')
  assert.equal(bg.classify(undefined),'recommend')
@@ -237,9 +243,9 @@ test('无密钥用户只查缓存，待核验结果不可自动跳过',async()=>
  bg.fetch=async()=>{throw Error('offline')}
  await assert.rejects(bg.analyze(r,true),/共享服务不可用/)
 })
-test('拒绝云端越界或超长区间，已核验空结果避免模型请求',async()=>{
+test('拒绝云端越界区间，已核验空结果避免模型请求',async()=>{
  const {bg,db}=mock('Gemini')
- assert.equal(bg.sharedSegments([{start:0,end:90,kind:'paid'}],100,true),null)
+ assert.equal(bg.sharedSegments([{start:0,end:101,kind:'paid'}],100,true),null)
  bg.metadata=async()=>({cid:1,duration:100})
  bg.fetch=async()=>({ok:true,json:async()=>({state:'verified',segments:[]})})
  assert.equal((await bg.analyze({bv:'BV1XumozJEBJ',p:1})).source,'cloud')
@@ -254,7 +260,7 @@ test('固定后台服务，默认只查询，忽略旧地址与旧授权',async(
   return {ok:true,json:async()=>({state:'miss'})}
  }
  await bg.analyze({bv:'BV1XumozJEBJ',p:1})
- assert.deepEqual(calls,[[service+'/v1/BV1XumozJEBJ/1/100','GET']])
+ assert.deepEqual(calls,[[service+'/v2/BV1XumozJEBJ/1/100','GET']])
  const manifest=require('../dist/manifest.json')
  assert.deepEqual(manifest.host_permissions.filter(x=>x.includes('workers.dev')),[service+'/*'])
  for(const file of ['popup.html','popup.js','content.js'])assert.doesNotMatch(fs.readFileSync('dist/'+file,'utf8'),/workers\.dev|readCloud|Workers 地址/)
@@ -357,4 +363,80 @@ test('本地 HTTP 联调两种协议、免密调用、重定向拦截和端点�
  await assert.rejects(bg.analyze(r),/fetch failed/)
  assert.equal(calls.length,4)
  assert.doesNotMatch(JSON.stringify(calls),/audio-only/)
+})
+
+const longRows=Array.from({length:100},(_,i)=>({from:i*10,to:i*10+10,content:'字幕'+i}))
+const paid={kind:'paid',start:12,end:89,skippable:true,uncertain:false}
+const answer=(...segments)=>JSON.stringify({segments})
+test('长商单、剧情植入、整期合作与缺失字段分别处理',async()=>{
+ const {bg}=mock('Gemini')
+ for(const [extra,want] of [[{},'paid'],[{skippable:false},'integrated'],[{kind:'sponsored',start:0,end:100},'sponsored'],[{uncertain:undefined},'recommend']]){
+  bg.askText=async()=>answer({...paid,...extra})
+  const [s]=await bg.detect({},'test',longRows,1000)
+  assert.equal(s.kind,want)
+  assert.equal(s.end-s.start,extra.kind?1000:770)
+  assert.equal(bg.sharedSegments([s],1000,true)[0].kind,want)
+  assert.equal(bg.sharedSegments([s],1000,false)[0].kind,'recommend')
+ }
+})
+test('快速跳过复核，智能仅复核存疑片段，深度可否决初判，失败降为手动',async()=>{
+ const {bg}=mock('Gemini')
+ for(const [mode,uncertain,response,expected,calls] of [
+  ['fast',true,'','recommend',1],['smart',false,'','paid',1],
+  ['smart',true,answer({...paid,start:13}),'paid',2],['deep',false,answer(),undefined,2],
+  ['deep',false,'bad json','recommend',2],['smart',true,answer({...paid,start:0}),'recommend',2]
+ ]){
+  const prompts=[]
+  bg.askText=async(c,p)=>{prompts.push(p);return prompts.length===1?answer({...paid,uncertain}):response}
+  const out=await bg.detect({mode},'主题',longRows,1000)
+  assert.equal(out[0]?.kind,expected)
+  assert.equal(prompts.length,calls)
+  if(calls===2)assert.doesNotMatch(prompts[1],/字幕99/)
+  if(uncertain&&expected==='paid')assert.equal(out[0].start,130)
+ }
+})
+test('音频复核按候选附近截取并还原秒数',async()=>{
+ const {bg,db}=mock('Gemini'),ranges=[]
+ bg.chrome.tabs={sendMessage:async(_,m)=>{ranges.push([m.start,m.end]);return {data:'fake'}}}
+ const answers=[answer({...paid,start:50,end:480,uncertain:true}),answer({...paid,start:16,end:445})]
+ bg.request=async()=>({candidates:[{content:{parts:[{text:answers.shift()}]}}]})
+ const [s]=await bg.detectAudio(db.config,bg.route(url),1,'',500,1)
+ assert.deepEqual(ranges,[[0,500],[35,495]])
+ assert.deepEqual({...s},{kind:'paid',start:51,end:480})
+})
+test('旧缓存只提供手动建议，深度模式不复用智能模式结果',async()=>{
+ const {bg,db}=mock('Gemini')
+ bg.fetch=async u=>u.includes('/v2/')?{status:400}:{ok:true,json:async()=>({state:'verified',segments:[paid]})}
+ assert.equal((await bg.cloudCall('BV1XumozJEBJ',1,100)).segments[0].kind,'recommend')
+ bg.metadata=async()=>({cid:1,title:'t',duration:1000})
+ bg.subtitles=async()=>({rows:longRows})
+ bg.cloudCall=async()=>null
+ let n=0
+ bg.askText=async()=>{n++;return answer(paid)}
+ await bg.analyze(bg.route(url))
+ db.config.mode='deep'
+ await bg.analyze(bg.route(url))
+ assert.equal(n,3)
+})
+test('自定义 API 模拟请求：协议、凭证隔离和重定向策略',async()=>{
+ const {bg,db}=mock('Custom')
+ bg.chrome.permissions={contains:async()=>true}
+ const calls=[]
+ bg.fetch=async(url,opt)=>{
+  calls.push({url,...opt})
+  const text=answer(paid)
+  return {ok:true,json:async()=>({choices:[{message:{content:text}}],content:[{type:'text',text}]})}
+ }
+ Object.assign(db.config,{endpoint:'http://localhost:9999',audioKey:'private-audio',key:''})
+ await bg.detect(db.config,'',longRows,1000)
+ db.config.key='chat-key'
+ await bg.detect(db.config,'',longRows,1000)
+ Object.assign(db.config,{protocol:'messages',key:'messages-key'})
+ await bg.detect(db.config,'',longRows,1000)
+ assert.equal(calls[0].headers.Authorization,undefined)
+ assert.equal(calls[1].headers.Authorization,'Bearer chat-key')
+ assert.equal(calls[2].headers['x-api-key'],'messages-key')
+ assert.equal(calls[2].headers.Authorization,undefined)
+ assert.ok(calls.every(x=>x.redirect==='error'&&x.credentials==='omit'))
+ assert.doesNotMatch(JSON.stringify(calls),/private-audio/)
 })
