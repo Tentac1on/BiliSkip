@@ -54,6 +54,7 @@ async function init(){
  audio.onchange=showKey
  const {config:c}=await chrome.storage.local.get('config')
  const share=input('share')
+ input('mode').value=c?.mode||'smart'
  share.checked=c?.upload===true
  enabled.checked=!!c?.enabled
  provider.value=c?.provider||'Gemini'
@@ -91,7 +92,7 @@ async function init(){
  input('save').onclick=async()=>{
   error.textContent=''
   const custom=provider.value==='Custom'
-  const config:Config={upload:share.checked,enabled:enabled.checked,provider:provider.value as Provider,key:key.value.trim(),audio:audio.checked,audioKey:audioKey.value.trim(),model:model.value.trim()}
+  const config:Config={mode:input('mode').value as Config['mode'],upload:share.checked,enabled:enabled.checked,provider:provider.value as Provider,key:key.value.trim(),audio:audio.checked,audioKey:audioKey.value.trim(),model:model.value.trim()}
   try{
    if(config.enabled&&(custom||config.key)&&!config.model)throw Error('请填写模型 ID')
    if(custom){
