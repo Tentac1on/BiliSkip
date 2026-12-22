@@ -54,7 +54,7 @@ async function audioPart(msg:any){
  statusText='字幕不足，正在识别音频…'
  const buf=decoded||await decodeTrack(route(location.href)!.bv,msg.cid,msg.duration)
  if(token!==generation||identity()!==msg.id)throw Error('视频已切换')
- decoded=msg.end>=msg.duration?undefined:buf
+ decoded=buf // Released by update() after the final review or a route change.
  return {data:encodeWave(buf,msg.start,msg.end)}
 }
 chrome.runtime.onMessage.addListener((msg:any,_:any,reply:Function)=>{
