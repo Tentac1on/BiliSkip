@@ -1,7 +1,7 @@
 {
   "name": "biliskip",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.5.2",
   "scripts": {
     "build": "node build.cjs",
     "test": "node build.cjs && node --test tests/*.cjs"
