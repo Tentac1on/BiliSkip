@@ -5,14 +5,14 @@ async function analyze(r:Route,review=false,tabId?:number){
  const {cid,title,duration}=await metadata(r)
  const target=c.provider==='Custom'?customTarget(c.endpoint||'',c.protocol,c.full):null
  const canAnalyze=!!c.key||!!target?.local
- const id=['v5',c.audio!==false,r.bv,cid,c.provider,c.model].join(':')+(target?JSON.stringify([target.url,c.protocol]):'')
+ const id=['v6',c.mode||'smart',c.audio!==false,r.bv,cid,c.provider,c.model].join(':')+(target?JSON.stringify([target.url,c.protocol]):'')
  const saved=(await chrome.storage.local.get(id))[id]
  if(saved&&!review&&(saved.segments.length||Date.now()-saved.at<86400000))return {...saved,message:'本地缓存'}
- const remoteId=['shared1',CACHE_ORIGIN,r.bv,cid,duration].join(':')
+ const remoteId=['shared2',CACHE_ORIGIN,r.bv,cid,duration].join(':')
  const job=[id,CACHE_ORIGIN,canAnalyze,c.upload,review].join('|')
  if(pending.has(job))return pending.get(job)
  const task=(async()=>{
-  if(!review||!canAnalyze){
+  if((!review&&c.mode!=='deep')||!canAnalyze){
    const hit=(await chrome.storage.local.get(remoteId))[remoteId]
    if(!review&&hit&&Date.now()-hit.at<(hit.verified?3600000:300000)&&(!canAnalyze||hit.verified))return hit
    let remote
