@@ -31,11 +31,12 @@ function notice(seconds:number,undo:()=>void){
  el.onclick=()=>{undo();el.remove()}
  setTimeout(()=>el.remove(),8000)
 }
-function offer(skip:()=>void,stay:()=>void){
+function offer(skip:()=>void,stay:()=>void,kind:Segment["kind"]){
  const el=panel(true)
  const action=document.createElement('button')
  action.type='button'
- action.textContent='推荐内容　跳过 ↵ Enter'
+ const label=kind==='sponsored'?'整期商业合作':kind==='integrated'?'含正片的植入':'推荐内容'
+ action.textContent=label+'　跳过 ↵ Enter'
  action.style.cssText='border:0;background:transparent;color:#ffdb62;font:inherit;cursor:pointer'
  action.onclick=skip
  el.append(action)
@@ -74,11 +75,11 @@ function update(force=false,review=false){
   if(!res.segments)return
   statusText=res.warning||(res.source==='cloud'&&!res.verified?'社区候选，仅可手动跳过':res.segments.length?'识别成功':'识别完成，未发现广告')
   const ready=()=>valid()&&Math.abs(v.duration-res.duration)<3
-  const segments=res.source==="cloud"?res.segments:bridgeGaps(res.segments)
+  const segments=bridgeGaps(res.segments,res.duration)
   const stop=attach(v,segments,notice,ready,offer)
   const clear=drawMarkers(v,segments,res.duration,ready)
   detach=()=>{stop();clear()}
- }).catch(()=>{if(valid())statusText='连接失败，请刷新页面'})
+ }).catch(()=>{if(valid()){decoded=undefined;statusText='连接失败，请刷新页面'}})
 }
 chrome.runtime.onMessage.addListener((msg:any,_sender:any,reply:Function)=>{
  if(msg.type==='status')reply(statusText)
