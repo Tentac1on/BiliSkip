@@ -1,5 +1,5 @@
 function attach(video:HTMLVideoElement,segments:Segment[],notice:(s:number,undo:()=>void)=>void,valid:()=>boolean,
- offer:(skip:()=>void,stay:()=>void)=>()=>void){
+ offer:(skip:()=>void,stay:()=>void,kind:Segment["kind"])=>()=>void){
  const handled=new Set<Segment>()
  let active:Segment|undefined
  let remove=()=>{}
@@ -37,7 +37,7 @@ function attach(video:HTMLVideoElement,segments:Segment[],notice:(s:number,undo:
    return
   }
   active=s
-  remove=offer(()=>skip(s),()=>{handled.add(s);clear()})
+  remove=offer(()=>skip(s),()=>{handled.add(s);clear()},s.kind)
  }
  video.addEventListener('timeupdate',check)
  video.addEventListener('seeking',clear)
@@ -50,13 +50,15 @@ function attach(video:HTMLVideoElement,segments:Segment[],notice:(s:number,undo:
  }
 }
 
-// Apply after cache retrieval so both fresh and previously analysed videos benefit.
-function bridgeGaps(segments:Segment[]):Segment[]{
+// Never bridge even a short gap of unmarked content.
+function bridgeGaps(segments:Segment[],duration?:number):Segment[]{
  const merged:Segment[]=[]
  for(const s of [...segments].sort((a,b)=>a.start-b.start)){
   const prev=merged.at(-1)
-  if(prev&&prev.kind===s.kind&&s.start-prev.end<=5)prev.end=Math.max(prev.end,s.end)
+  if(prev&&prev.kind===s.kind&&s.start<=prev.end)prev.end=Math.max(prev.end,s.end)
   else merged.push({...s})
  }
+ const only=merged[0]
+ if(merged.length===1&&only.kind==='paid'&&only.start===0&&only.end===duration)only.kind='sponsored'
  return merged
 }
