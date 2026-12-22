@@ -1,5 +1,5 @@
 declare const chrome:any
-type Segment={start:number,end:number,kind:'paid'|'recommend'}
+type Segment={start:number,end:number,kind:'paid'|'recommend'|'integrated'|'sponsored'}
 type Cue={from:number,to:number,content:string}
 type Route={bv:string,p:number}
 const models={
@@ -9,7 +9,7 @@ const models={
  Custom:''
 }
 type Provider=keyof typeof models
-type Config={endpoint?:string,protocol?:Protocol,full?:boolean,upload?:boolean,enabled:boolean,provider:Provider,model:string,key:string,audioKey?:string,audio?:boolean}
+type Config={mode?:'fast'|'smart'|'deep',endpoint?:string,protocol?:Protocol,full?:boolean,upload?:boolean,enabled:boolean,provider:Provider,model:string,key:string,audioKey?:string,audio?:boolean}
 function route(url:string):Route|null{
  const u=new URL(url), bv=u.pathname.match(/^\/video\/(BV[a-zA-Z0-9]+)(?:\/|$)/)?.[1]
  const p=Number(u.searchParams.get('p')||1)
