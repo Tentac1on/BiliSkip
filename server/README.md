@@ -16,7 +16,11 @@
 
 ## 接入与验证
 
-访问 https://你的服务.你的子域.workers.dev/health 检查绑定状态。GET /v1/BV1bY4y1v7Mb/123/679 检查空库应返回 miss。官方版本固定使用 https://biliskip-cache.tentac1on.workers.dev 。自部署时同步修改 modules/storage/cloud.ts 的 CACHE_ORIGIN、manifest.json 的主机权限和 tests/flow.cjs 的测试地址，运行 npm test 后加载 dist。启用后优先使用本地结果，未命中自动查询。无密钥时只查缓存，有密钥且未达共识时独立分析，可能计费。上传默认关闭，勾选并保存后只贡献新分析结果。
+访问 https://你的服务.你的子域.workers.dev/health 检查绑定状态。GET /v2/BV1bY4y1v7Mb/123/679 检查空库应返回 miss。官方版本固定使用 https://biliskip-cache.tentac1on.workers.dev 。自部署时同步修改 modules/storage/cloud.ts 的 CACHE_ORIGIN、manifest.json 的主机权限和 tests/flow.cjs 的测试地址，运行 npm test 后加载 dist。启用后优先使用本地结果，未命中自动查询。无密钥时只查缓存，有密钥且未达共识时独立分析，可能计费。上传默认关闭，勾选并保存后只贡献新分析结果。
+
+## v0.5.2 升级
+
+沿用现有 D1 和本地绑定配置重新部署 Worker，无需重建数据库。v2 使用独立的投票键，支持 paid、recommend、integrated 和 sponsored，仅已核验的 paid 可以自动跳过。v1 保留旧投票和原有两种类别。两版均校验时间边界、排序和格式，不再限制广告长度或总占比。部署后分别检查 /health 和 /v2/ 查询。
 
 ## 信任边界
 
@@ -26,4 +30,4 @@
 
 ## Developer notes
 
-Run npm test from the repository root with Node.js and Python 3 available. Tests use local SQLite and simulated Cloudflare bindings. The API accepts only GET and POST on /v1/{bvid}/{cid}/{durationSeconds}. POST a JSON array of start, end and kind fields. Successful submission does not guarantee acceptance. Never embed Cloudflare credentials in the extension.
+Run npm test from the repository root with Node.js and Python 3 available. Tests use local SQLite and simulated Cloudflare bindings. The API accepts only GET and POST on /v2/{bvid}/{cid}/{durationSeconds}. POST a JSON array of start, end and kind fields. Successful submission does not guarantee acceptance. Never embed Cloudflare credentials in the extension.

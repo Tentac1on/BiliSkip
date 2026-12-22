@@ -8,14 +8,13 @@ function reply(data,status=200){
 }
 export function valid(list,duration){
  if(!Array.isArray(list)||list.length>24)return false
- let end=0,total=0
+ let end=0
  for(const s of list){
-  if(!s||Object.keys(s).sort().join()!=='end,kind,start'||!['paid','recommend'].includes(s.kind))return false
-  if(!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<end||s.end>duration||s.end-s.start<1||s.end-s.start>240)return false
-  total+=s.end-s.start
+  if(!s||Object.keys(s).sort().join()!=='end,kind,start'||!['paid','recommend','integrated','sponsored'].includes(s.kind))return false
+  if(!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<end||s.end>duration||s.end<=s.start)return false
   end=s.end
  }
- return total<=duration*.45
+ return true
 }
 function matches(a,b){
  return a.length===b.length&&a.every((s,i)=>s.kind===b[i].kind&&Math.abs(s.start-b[i].start)<=2&&Math.abs(s.end-b[i].end)<=2)
@@ -47,14 +46,15 @@ async function voterId(ip,video,secret){
 async function serve(req,env){
  const u=new URL(req.url)
 
- const path=u.pathname.match(/^\/v1\/(BV[a-zA-Z0-9]{10})\/([1-9][0-9]{0,15})\/([1-9][0-9]{0,4})$/)
+ const path=u.pathname.match(/^\/v[12]\/(BV[a-zA-Z0-9]{10})\/([1-9][0-9]{0,15})\/([1-9][0-9]{0,4})$/)
  if(!['GET','POST'].includes(req.method))return reply({},405)
  const write=req.method==='POST',ip=req.headers.get('CF-Connecting-IP')
  if(!ip||!env.DB||!env.READS||!env.WRITES)return reply({},503)
  if(!(await (write?env.WRITES:env.READS).limit({key:ip})).success)return reply({},429)
  if(!write&&u.pathname==='/health')return reply({ok:!!await env.DB.prepare('SELECT 1 AS ok FROM server_secret WHERE id=1 AND length(value)>=32').first('ok')})
  if(!path||u.search||Number(path[3])>86400)return reply({},400)
- const video=path.slice(1).join(':'),duration=Number(path[3]),now=Math.floor(Date.now()/1000)
+ const legacy=u.pathname.startsWith('/v1/')
+ const video=(legacy?'':'v2:')+path.slice(1).join(':'),duration=Number(path[3]),now=Math.floor(Date.now()/1000)
  if(!write){
   const {results}=await env.DB.prepare(read).bind(video,now-ttl).all()
   return reply(aggregate(results,duration))
@@ -64,7 +64,7 @@ async function serve(req,env){
  if(!Number.isInteger(len)||len<2||len>4096)return reply({},413)
  let list
  try{list=await req.json()}catch{return reply({},400)}
- if(!valid(list,duration))return reply({},422)
+ if(!valid(list,duration)||legacy&&list.some(s=>!['paid','recommend'].includes(s.kind)))return reply({},422)
  const secret=await env.DB.prepare('SELECT value FROM server_secret WHERE id=1').first('value')
  if(!secret||secret.length<32)return reply({},503)
  const voter=await voterId(ip,video,secret)
